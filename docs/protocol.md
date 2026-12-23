@@ -77,14 +77,14 @@ step = 0.05
 | `key.detail` | `key` 事件的全部字段；隐含 `key.class` |
 | `mode` | `mode` 事件 |
 | `commit` | `commit` 事件 |
-| `composition` | 预留，v1 不产出 |
-| `candidates` | 预留，v1 不产出 |
+| `composition` | `composition` 事件（核心 0.137 起，更早的版本不产出） |
+| `candidates` | `candidates` 事件（核心 0.137 起，更早的版本不产出） |
 | `candidate.provide` | 预留给将来的候选注入，v1 一律不授予 |
 
 清单里的 `want` 只是申请，实际授予以用户在设置里勾选的为准（首次启用时默认授予申请的档位）。
 握手时扩展收到的 `granted`，是申请与用户授予两者的交集。
 
-**隐私降级**：焦点在密码框时，`key.detail` 降为 `key.class`，`commit` 不发。
+**隐私降级**：焦点在密码框时，`key.detail` 降为 `key.class`，`composition`、`candidates`、`commit` 不发。
 
 `presence`（终端在线与焦点）和 `lifecycle`（服务生命周期）两类状态事件**不需要任何档位**：
 它们不含输入内容，只要扩展被启用并完成握手就能收到（可用 `subscribe` 收窄）。
@@ -114,7 +114,7 @@ step = 0.05
 
 | 消息 | 说明 |
 |---|---|
-| `{"t":"subscribe","events":["key"]}` | 进一步收窄要收的事件类型，取值 `key`/`mode`/`commit`/`presence`/`lifecycle`。不发就是收全部已授予的 |
+| `{"t":"subscribe","events":["key"]}` | 进一步收窄要收的事件类型，取值 `key`/`mode`/`composition`/`candidates`/`commit`/`presence`/`lifecycle`。不发就是收全部已授予的 |
 | `{"t":"ping"}` | 宿主回 `{"t":"pong"}`，用于自检 |
 
 ### 5.3 事件
@@ -155,11 +155,36 @@ step = 0.05
 | `modifier` | `capslock`、`lshift`、`rshift`、`lctrl`、`rctrl` |
 | `other` | 无（`key` 省略） |
 
-**mode**：中英、全半角、方案变化时发送，相同状态不重复发。
+**mode**：中英、全半角、中英标点、方案变化时发送，相同状态不重复发。
 
 ```json
-{"t":"mode","ts":124,"chinese":true,"full_width":false,"schema":"wubi86"}
+{"t":"mode","ts":124,"chinese":true,"full_width":false,"chinese_punct":true,"schema":"wubi86"}
 ```
+
+`chinese_punct` 为 `true` 表示当前打出中文标点。核心 0.137 起提供，更早的版本没有这个字段。
+
+**composition**：输入中的编码变化时发送，相同编码不重复发。
+
+```json
+{"t":"composition","ts":125,"sid":7,"app":"notepad.exe","code":"nihao"}
+```
+
+`code` 为空串表示这次输入结束（上屏或取消）。
+
+**candidates**：当前页候选、页码或高亮项变化时发送，相同内容不重复发。
+
+```json
+{"t":"candidates","ts":125,"sid":7,"app":"notepad.exe","page":0,"selected":0,"items":["你好","你","拟"]}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `page` | 当前页，从 0 起 |
+| `selected` | 高亮项在本页内的下标，从 0 起 |
+| `items` | 当前页的候选文字，顺序与候选窗一致，不含注释；空数组表示候选已收起 |
+
+一次按键同时引起上屏和编码、候选变化时，先发 `commit`，再发 `composition`、`candidates`。
+用户设置了隐藏候选窗时，候选照常发送。
 
 **commit**：文字上屏。
 
